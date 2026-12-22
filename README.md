@@ -4,6 +4,31 @@
 
 **[下载 ZIP · Download ZIP](https://github.com/fuche6443-lgtm/lean-check/archive/refs/heads/main.zip)** · [tar.gz](https://github.com/fuche6443-lgtm/lean-check/archive/refs/heads/main.tar.gz) · [使用说明](SKILL.md)
 
+## 让 AI 自动安装
+
+点击下方代码块右上角的复制按钮，把整段发给能在你电脑上运行命令的 AI，例如 Codex。
+
+```text
+请在我当前使用的电脑上自动下载、安装并验证 lean-check Skill。
+GitHub 仓库 https://github.com/fuche6443-lgtm/lean-check
+
+1. 识别我的操作系统（Windows、macOS 或 Linux），检查本机操作权限。
+   如果无法操作本机，请说明限制，不要把云端安装算作本机安装。
+2. 从上述仓库下载并解压到临时目录，阅读 README.md 和 SKILL.md，
+   检查安装脚本和运行依赖。
+3. 检查 Node.js 18 或更高版本。缺少时优先从官方渠道安装用户级 LTS。
+   仅在我需要视频检测时安装 FFmpeg。
+4. 先检查已有安装的版本和完整性。相同版本直接验证，
+   版本不同或文件不完整时先问我，不要覆盖。
+   全新安装时，在解压后含 install.cjs 的目录运行 node install.cjs。
+5. 核对安装文件，在安装目录运行 node test.cjs，确认输出 PASS。
+   再用临时样例实际调用 check.cjs，检查正常和异常结果，
+   并确认 Codex 能识别 lean-check。
+6. 遇到问题请主动排查、修复并复测。需要管理员权限、登录或付费时先问我。
+7. 请直接执行，最后简短报告安装位置、测试结果、未验证事项和使用示例。
+   未经实际验证，不要声称安装成功。
+```
+
 ## 安装 | Install
 
 Windows、macOS、Linux 使用同一份源码。安装 [Node.js](https://nodejs.org/)（18+，建议当前 LTS），解压下载包，在含有 `install.cjs` 的文件夹内打开终端，运行
