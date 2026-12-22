@@ -1,0 +1,95 @@
+name: Verify lean-check installation
+on:
+  push:
+    branches: [verify/install-1392d7c]
+    paths: [.github/workflows/verify-install.yml]
+permissions: {}
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Download public ZIP and verify SHA256
+        run: |
+          set -euo pipefail
+          uname -sm
+          if [[ "$RUNNER_OS" == macOS ]]; then sw_vers; else cat /etc/os-release; fi
+          node -v
+          curl -q -fsSL --retry 2 https://github.com/fuche6443-lgtm/lean-check/archive/refs/heads/main.zip -o main.zip
+          unzip -q main.zip
+          cd lean-check-main
+          shasum -a 256 -c <<'HASH'
+          ed6f09f1841fa6c870d176766305253e2ef1425b3e1cde08bbfddeba9dd58fc8  check.cjs
+          19cd31d1210bef2ed2c5602b51556a700aea820551137e169f6f33bc64595597  install.cjs
+          e22cee5945e8dcefe6703b7c55e1e4033e5dbc241494444d896457b69909a5b6  SKILL.md
+          87683ab3cd097aae774cc316cac2cc74b3c0f4d91d646a258ade1e553b9719aa  test.cjs
+          HASH
+      - name: Install, run offline tests and check duplicate protection
+        run: |
+          set -euo pipefail
+          cd lean-check-main
+          node install.cjs
+          dest="$HOME/.agents/skills/lean-check"
+          node "$dest/test.cjs"
+          if node install.cjs; then exit 1; fi
+          node install.cjs --dest "$RUNNER_TEMP/示例 project/.agents/skills"
+          for f in SKILL.md check.cjs test.cjs; do
+            cmp "$f" "$dest/$f"
+            cmp "$f" "$RUNNER_TEMP/示例 project/.agents/skills/lean-check/$f"
+          done
+      - name: Use installed skill from an independent directory
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          tool="$HOME/.agents/skills/lean-check/check.cjs"
+          echo '[{"id":"1","kind":"equal","actual":[1,2],"expected":[1,2]}]' > ok.json
+          node "$tool" batch ok.json ok.jsonl
+          echo '[{"id":"a","kind":"file","path":"ok.json"},{"id":"b","kind":"file","path":"missing.txt"}]' > plan.json
+          code=0
+          node "$tool" batch plan.json details.jsonl || code=$?
+          test "$code" = 1
+          node -e "const d=require('fs').readFileSync('details.jsonl','utf8').trim().split('\n').map(JSON.parse);require('assert').deepStrictEqual(d.map(x=>[x.id,x.error||'ok']),[['a','ok'],['b','ENOENT']])"
+          printf 'silence_start: 0.5\nframe= 24 Lsize=N/A\n' > sample.log
+          code=0
+          node "$tool" log sample.log 24 > result || code=$?
+          test "$code" = 3
+          grep -Fx '24 s0.5' result
+      - name: Check discovery by Codex without a model call
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          npm install --prefix "$RUNNER_TEMP/cli" --no-audit --no-fund @openai/codex@latest
+          export PATH="$RUNNER_TEMP/cli/node_modules/.bin:$PATH"
+          codex --version
+          python3 -u <<'PY'
+          import json,subprocess,os,signal
+          signal.alarm(60)
+          p=subprocess.Popen(['codex','app-server'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+          def send(d):
+              print(json.dumps(d),file=p.stdin,flush=True)
+          def receive(i):
+              for line in p.stdout:
+                  d=json.loads(line)
+                  if d.get('id')==i:
+                      if 'error' in d: raise Exception(d['error'])
+                      return d['result']
+              raise Exception('app-server exited')
+          try:
+              send(dict(id=1,method='initialize',params=dict(clientInfo=dict(name='verify',version='1.0'))))
+              receive(1)
+              send(dict(method='initialized'))
+              send(dict(id=2,method='skills/list',params=dict(cwds=[os.getcwd()],forceReload=True)))
+              data=receive(2)['data']
+              found=[s for group in data for s in group['skills'] if s['name']=='lean-check' and s.get('enabled',True)]
+              print([(s['name'],s.get('path')) for s in found])
+              assert found
+          finally:
+              p.terminate()
+          PY
